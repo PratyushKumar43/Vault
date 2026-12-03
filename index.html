@@ -1,0 +1,419 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Vault — Drive &amp; Link File Manager</title>
+  <meta name="description" content="Minimal static file-manager interface for organizing Google Drive folders and links." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Google+Sans:ital,wght@0,400..700;1,400..700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="./src/styles.css" />
+  <script>
+    // Apply persisted or system theme before first paint to prevent flash
+    (function () {
+      try {
+        var saved = localStorage.getItem('vault_theme_v1');
+        var prefersDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+        document.documentElement.setAttribute('data-theme', saved || (prefersDark ? 'dark' : 'light'));
+      } catch (e) {}
+    })();
+  </script>
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Mobile Sidebar Backdrop -->
+    <div id="sidebar-backdrop" class="sidebar-backdrop" aria-hidden="true"></div>
+
+    <!-- Left File Manager Sidebar -->
+    <aside id="sidebar" class="sidebar" aria-label="Vault navigation">
+      <div class="sidebar-header">
+        <a href="#" id="brand-home" class="brand" title="Go to My Vault">
+          <span class="brand-mark" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none">
+              <rect x="3" y="4" width="18" height="16" rx="4" stroke="currentColor" stroke-width="1.8" />
+              <circle cx="12" cy="12" r="3" stroke="currentColor" stroke-width="1.8" />
+              <path d="M12 9V6.5M12 17.5V15M9 12H6.5M17.5 12H15" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" />
+            </svg>
+          </span>
+          <span class="brand-text">
+            <span class="brand-name">Vault</span>
+            <span class="brand-sub">Drive Links</span>
+          </span>
+        </a>
+        <button id="sidebar-close-btn" class="icon-btn mobile-only" type="button" aria-label="Close sidebar">
+          <svg viewBox="0 0 24 24" fill="none"><path d="M6 6L18 18M18 6L6 18" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+        </button>
+      </div>
+
+      <div class="sidebar-actions">
+        <button id="btn-new-link" class="btn btn-primary btn-full" type="button">
+          <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 5V19M5 12H19" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+          <span>Add Link</span>
+        </button>
+        <button id="btn-new-folder" class="btn btn-ghost btn-icon-label" type="button" title="New Folder">
+          <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M3 6.5C3 5.395 3.895 4.5 5 4.5H9.379C9.909 4.5 10.418 4.711 10.793 5.086L12.207 6.5H19C20.105 6.5 21 7.395 21 8.5V17.5C21 18.605 20.105 19.5 19 19.5H5C3.895 19.5 3 18.605 3 17.5V6.5Z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><path d="M12 10.5V15.5M9.5 13H14.5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>
+        </button>
+      </div>
+
+      <nav class="sidebar-nav">
+        <div class="nav-section">
+          <button class="nav-item active" data-view="root" type="button">
+            <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4 7.5C4 6.395 4.895 5.5 6 5.5H18C19.105 5.5 20 6.395 20 7.5V17.5C20 18.605 19.105 19.5 18 19.5H6C4.895 19.5 4 18.605 4 17.5V7.5Z" stroke="currentColor" stroke-width="1.6"/><path d="M4 9.5H20" stroke="currentColor" stroke-width="1.6"/></svg>
+            <span class="nav-label">My Vault</span>
+            <span id="count-root" class="nav-count">0</span>
+          </button>
+          <button class="nav-item" data-view="all" type="button">
+            <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4 6H20M4 12H20M4 18H20" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+            <span class="nav-label">All Links</span>
+            <span id="count-all" class="nav-count">0</span>
+          </button>
+          <button class="nav-item" data-view="starred" type="button">
+            <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 4L14.47 9.01L20 9.81L16 13.71L16.94 19.21L12 16.61L7.06 19.21L8 13.71L4 9.81L9.53 9.01L12 4Z" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg>
+            <span class="nav-label">Starred</span>
+            <span id="count-starred" class="nav-count">0</span>
+          </button>
+        </div>
+
+        <div class="nav-section-header">
+          <span>Folders</span>
+          <button id="btn-sidebar-add-folder" class="icon-btn-sm" type="button" title="Create folder" aria-label="Create folder">
+            <svg viewBox="0 0 24 24" fill="none"><path d="M12 5V19M5 12H19" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+          </button>
+        </div>
+        <div id="folder-tree" class="folder-tree" role="tree"></div>
+      </nav>
+
+      <div class="sidebar-footer">
+        <div class="sync-card">
+          <div class="sync-card-top">
+            <span class="sync-dot local-ready" aria-hidden="true"></span>
+            <span class="sync-label">Local Vault</span>
+          </div>
+          <p class="sync-sub">Saved in browser · JSON backup</p>
+          <div class="sync-card-actions">
+            <button id="btn-export-json" class="btn-link" type="button" title="Download Vault backup as JSON">Export</button>
+            <button id="btn-import-json" class="btn-link" type="button" title="Restore Vault backup from JSON">Import</button>
+            <button id="btn-restore-defaults" class="btn-link muted" type="button" title="Restore any deleted DRIVE1-DRIVE10 links">Reset</button>
+          </div>
+          <input id="import-json-input" type="file" accept="application/json,.json" class="hidden" aria-hidden="true" />
+        </div>
+      </div>
+    </aside>
+
+    <!-- Main Workspace -->
+    <div class="main-area">
+      <!-- Top Search & Global Controls -->
+      <header class="topbar">
+        <div class="topbar-left">
+          <button id="sidebar-open-btn" class="icon-btn mobile-only" type="button" aria-label="Open navigation">
+            <svg viewBox="0 0 24 24" fill="none"><path d="M4 7H20M4 12H20M4 17H20" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+          </button>
+
+          <div class="search-wrap">
+            <svg class="search-icon" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+              <circle cx="11" cy="11" r="6.5" stroke="currentColor" stroke-width="1.7" />
+              <path d="M16 16L20 20" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" />
+            </svg>
+            <input
+              id="search-input"
+              class="search-input"
+              type="search"
+              placeholder="Search in Vault (name, folder, link, type)…"
+              autocomplete="off"
+              aria-label="Search links and folders"
+            />
+            <kbd id="search-shortcut-hint" class="kbd-hint">/</kbd>
+            <button id="search-clear-btn" class="icon-btn-sm hidden" type="button" aria-label="Clear search">
+              <svg viewBox="0 0 24 24" fill="none"><path d="M6 6L18 18M18 6L6 18" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+            </button>
+          </div>
+        </div>
+
+        <div class="topbar-right">
+          <button id="btn-drive-sync" class="btn btn-ghost btn-pill btn-sm" type="button" title="Refresh real-time Google Drive folder sizes">
+            <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+              <path d="M20 12A8 8 0 0 0 6.3 6.3L4 8.5M4 4V8.5H8.5M4 12A8 8 0 0 0 17.7 17.7L20 15.5M20 20V15.5H15.5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+            <span id="btn-drive-sync-label">Sync Sizes</span>
+          </button>
+
+          <div class="filter-select-wrap">
+            <select id="type-filter" class="select-pill" aria-label="Filter by file type">
+              <option value="all">All types</option>
+              <option value="drive-folder">Drive Folder</option>
+              <option value="document">Document</option>
+              <option value="spreadsheet">Spreadsheet</option>
+              <option value="slides">Presentation</option>
+              <option value="pdf">PDF</option>
+              <option value="video">Video</option>
+              <option value="audio">Audio</option>
+              <option value="image">Image</option>
+              <option value="archive">Archive</option>
+              <option value="code">Code / Repo</option>
+              <option value="link">Web Link</option>
+            </select>
+          </div>
+
+          <button id="theme-toggle" class="icon-btn" type="button" aria-label="Toggle light or dark mode" title="Switch light / dark theme">
+            <svg class="icon-sun" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+              <circle cx="12" cy="12" r="4.2" stroke="currentColor" stroke-width="1.7" />
+              <path d="M12 2.5V5M12 19V21.5M4.93 4.93L6.7 6.7M17.3 17.3L19.07 19.07M2.5 12H5M19 12H21.5M4.93 19.07L6.7 17.3M17.3 6.7L19.07 4.93" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" />
+            </svg>
+            <svg class="icon-moon" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+              <path d="M20.354 15.354A8.5 8.5 0 0 1 8.646 3.646 8.503 8.503 0 0 0 12 20a8.503 8.503 0 0 0 8.354-4.646Z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" />
+            </svg>
+          </button>
+        </div>
+      </header>
+
+      <!-- Breadcrumb & View Controls Bar -->
+      <section class="toolbar" aria-label="Directory controls">
+        <div class="toolbar-left">
+          <nav id="breadcrumbs" class="breadcrumbs" aria-label="Breadcrumb"></nav>
+          <span id="directory-stats" class="directory-stats"></span>
+        </div>
+
+        <div class="toolbar-right">
+          <div class="sort-group">
+            <label for="sort-select" class="sr-only">Sort by</label>
+            <select id="sort-select" class="select-minimal" aria-label="Sort items">
+              <option value="order">Default order</option>
+              <option value="name">Name</option>
+              <option value="size">Size</option>
+              <option value="type">File type</option>
+              <option value="updated">Modified</option>
+            </select>
+            <button id="sort-dir-btn" class="icon-btn-sm" type="button" title="Toggle sort direction" aria-label="Toggle sort direction">
+              <svg viewBox="0 0 24 24" fill="none"><path d="M12 5V19M12 5L7 10M12 5L17 10" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            </button>
+          </div>
+
+          <div class="view-toggle" role="group" aria-label="Layout view">
+            <button id="view-list-btn" class="view-btn active" type="button" title="List view" aria-label="List view">
+              <svg viewBox="0 0 24 24" fill="none"><path d="M8 6H20M8 12H20M8 18H20M4 6H4.01M4 12H4.01M4 18H4.01" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+            </button>
+            <button id="view-grid-btn" class="view-btn" type="button" title="Grid view" aria-label="Grid view">
+              <svg viewBox="0 0 24 24" fill="none"><rect x="4" y="4" width="6.5" height="6.5" rx="1.5" stroke="currentColor" stroke-width="1.7"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.5" stroke="currentColor" stroke-width="1.7"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.5" stroke="currentColor" stroke-width="1.7"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.5" stroke="currentColor" stroke-width="1.7"/></svg>
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Bulk Selection Action Bar -->
+      <div id="selection-bar" class="selection-bar hidden" aria-live="polite">
+        <div class="selection-bar-left">
+          <button id="selection-clear-btn" class="icon-btn-sm" type="button" aria-label="Clear selection">
+            <svg viewBox="0 0 24 24" fill="none"><path d="M6 6L18 18M18 6L6 18" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+          </button>
+          <span id="selection-count" class="selection-count">0 selected</span>
+        </div>
+        <div class="selection-bar-actions">
+          <button id="bulk-move-btn" class="btn btn-ghost btn-sm" type="button">Move to folder</button>
+          <button id="bulk-delete-btn" class="btn btn-danger-ghost btn-sm" type="button">Delete</button>
+        </div>
+      </div>
+
+      <!-- Scrollable File Manager Content -->
+      <main id="workspace" class="workspace">
+        <!-- Subfolders Section -->
+        <section id="folders-section" class="content-section hidden" aria-labelledby="folders-heading">
+          <div class="section-head">
+            <h2 id="folders-heading" class="section-title">Folders</h2>
+          </div>
+          <div id="folders-container" class="folders-grid"></div>
+        </section>
+
+        <!-- Files / Links Section -->
+        <section id="files-section" class="content-section" aria-labelledby="files-heading">
+          <div class="section-head">
+            <h2 id="files-heading" class="section-title">Files &amp; Drive Links</h2>
+            <span id="files-hint" class="section-hint">Click any item to open in a new tab</span>
+          </div>
+
+          <!-- List View Table -->
+          <div id="list-view-wrap" class="file-table-wrap">
+            <table class="file-table">
+              <thead>
+                <tr>
+                  <th class="col-check">
+                    <input id="select-all-checkbox" type="checkbox" class="checkbox" aria-label="Select all visible links" />
+                  </th>
+                  <th class="col-name">Name</th>
+                  <th class="col-type">Type</th>
+                  <th class="col-folder">Location</th>
+                  <th class="col-size">Size</th>
+                  <th class="col-actions"><span class="sr-only">Actions</span></th>
+                </tr>
+              </thead>
+              <tbody id="files-table-body"></tbody>
+            </table>
+          </div>
+
+          <!-- Grid View Cards -->
+          <div id="grid-view-wrap" class="files-grid hidden"></div>
+
+          <!-- Empty State -->
+          <div id="empty-state" class="empty-state hidden">
+            <div class="empty-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none"><path d="M3 7.5C3 6.395 3.895 5.5 5 5.5H9.379C9.909 5.5 10.418 5.711 10.793 6.086L12.207 7.5H19C20.105 7.5 21 8.395 21 9.5V17.5C21 18.605 20.105 19.5 19 19.5H5C3.895 19.5 3 18.605 3 17.5V7.5Z" stroke="currentColor" stroke-width="1.5"/></svg>
+            </div>
+            <h3 id="empty-title" class="empty-title">No links here yet</h3>
+            <p id="empty-desc" class="empty-desc">Add a Google Drive folder or file link, or create a subfolder to organize your vault.</p>
+            <div class="empty-actions">
+              <button id="empty-add-link" class="btn btn-primary btn-sm" type="button">Add Link</button>
+              <button id="empty-clear-filter" class="btn btn-ghost btn-sm hidden" type="button">Clear search &amp; filters</button>
+            </div>
+          </div>
+        </section>
+      </main>
+    </div>
+  </div>
+
+  <!-- Modal: Add / Edit Link -->
+  <div id="link-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="link-modal-title">
+    <div class="modal">
+      <div class="modal-header">
+        <h2 id="link-modal-title" class="modal-title">Add Link</h2>
+        <button class="icon-btn-sm modal-close" data-close-modal="link-modal" type="button" aria-label="Close">
+          <svg viewBox="0 0 24 24" fill="none"><path d="M6 6L18 18M18 6L6 18" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+        </button>
+      </div>
+      <form id="link-form" class="modal-body">
+        <input type="hidden" id="link-id-input" />
+        <div class="form-field">
+          <label for="link-name-input">Name</label>
+          <input id="link-name-input" type="text" required placeholder="e.g. DRIVE11 or Design Assets" />
+        </div>
+        <div class="form-field">
+          <label for="link-url-input">URL</label>
+          <input id="link-url-input" type="url" required placeholder="https://drive.google.com/drive/folders/..." />
+        </div>
+        <div class="form-row-2">
+          <div class="form-field">
+            <label for="link-type-input">File Type Icon</label>
+            <div class="type-select-preview">
+              <span id="link-type-preview-icon" class="type-preview-badge"></span>
+              <select id="link-type-input">
+                <option value="drive-folder">Drive Folder</option>
+                <option value="document">Document</option>
+                <option value="spreadsheet">Spreadsheet</option>
+                <option value="slides">Presentation</option>
+                <option value="pdf">PDF</option>
+                <option value="video">Video</option>
+                <option value="audio">Audio</option>
+                <option value="image">Image</option>
+                <option value="archive">Archive (ZIP)</option>
+                <option value="code">Code / Repo</option>
+                <option value="link">Web Link</option>
+              </select>
+            </div>
+          </div>
+          <div class="form-field">
+            <label for="link-size-input">Size (optional)</label>
+            <input id="link-size-input" type="text" placeholder="e.g. 15 GB, 420 MB" />
+          </div>
+        </div>
+        <div class="form-row-2">
+          <div class="form-field">
+            <label for="link-folder-input">Folder</label>
+            <select id="link-folder-input"></select>
+          </div>
+          <div class="form-field form-checkbox-align">
+            <label class="checkbox-label">
+              <input id="link-starred-input" type="checkbox" class="checkbox" />
+              <span>Starred / Pinned</span>
+            </label>
+          </div>
+        </div>
+        <div class="form-field">
+          <label for="link-notes-input">Notes (optional)</label>
+          <input id="link-notes-input" type="text" placeholder="Short description or contents summary" />
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-ghost" data-close-modal="link-modal">Cancel</button>
+          <button type="submit" id="link-submit-btn" class="btn btn-primary">Save Link</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal: New / Rename Folder -->
+  <div id="folder-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="folder-modal-title">
+    <div class="modal modal-sm">
+      <div class="modal-header">
+        <h2 id="folder-modal-title" class="modal-title">New Folder</h2>
+        <button class="icon-btn-sm modal-close" data-close-modal="folder-modal" type="button" aria-label="Close">
+          <svg viewBox="0 0 24 24" fill="none"><path d="M6 6L18 18M18 6L6 18" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+        </button>
+      </div>
+      <form id="folder-form" class="modal-body">
+        <input type="hidden" id="folder-id-input" />
+        <div class="form-field">
+          <label for="folder-name-input">Folder name</label>
+          <input id="folder-name-input" type="text" required placeholder="e.g. Work Drives, Media, Archives" />
+        </div>
+        <div class="form-field">
+          <label for="folder-parent-input">Parent folder</label>
+          <select id="folder-parent-input"></select>
+        </div>
+        <div class="form-field">
+          <label>Folder accent</label>
+          <div id="folder-color-picker" class="color-picker"></div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-ghost" data-close-modal="folder-modal">Cancel</button>
+          <button type="submit" class="btn btn-primary">Save Folder</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal: Move Items to Folder -->
+  <div id="move-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="move-modal-title">
+    <div class="modal modal-sm">
+      <div class="modal-header">
+        <h2 id="move-modal-title" class="modal-title">Move to Folder</h2>
+        <button class="icon-btn-sm modal-close" data-close-modal="move-modal" type="button" aria-label="Close">
+          <svg viewBox="0 0 24 24" fill="none"><path d="M6 6L18 18M18 6L6 18" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+        </button>
+      </div>
+      <form id="move-form" class="modal-body">
+        <p id="move-desc" class="modal-note"></p>
+        <div class="form-field">
+          <label for="move-target-select">Destination</label>
+          <select id="move-target-select"></select>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-ghost" data-close-modal="move-modal">Cancel</button>
+          <button type="submit" class="btn btn-primary">Move</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal: Inspect Drive Folder Contents -->
+  <div id="inspect-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="inspect-modal-title">
+    <div class="modal modal-lg">
+      <div class="modal-header">
+        <div>
+          <h2 id="inspect-modal-title" class="modal-title">Folder Contents</h2>
+          <p id="inspect-modal-sub" class="modal-sub"></p>
+        </div>
+        <button class="icon-btn-sm modal-close" data-close-modal="inspect-modal" type="button" aria-label="Close">
+          <svg viewBox="0 0 24 24" fill="none"><path d="M6 6L18 18M18 6L6 18" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+        </button>
+      </div>
+      <div id="inspect-modal-body" class="modal-body inspect-list"></div>
+    </div>
+  </div>
+
+  <!-- Toast Notification -->
+  <div id="toast" class="toast hidden" role="status" aria-live="polite">
+    <span id="toast-message"></span>
+    <button id="toast-action-btn" class="toast-action hidden" type="button"></button>
+  </div>
+
+  <script type="module" src="./src/app.js"></script>
+</body>
+</html>
